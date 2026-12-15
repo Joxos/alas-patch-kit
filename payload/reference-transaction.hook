@@ -1,0 +1,20 @@
+#!/bin/sh
+# Re-apply the ONNX OCR patch after ALAS AutoUpdate resets the working tree.
+# AutoUpdate (deploy/git.py, GitOverCdn path) runs `git reset --hard origin/master`
+# which fires reference-transaction (not post-checkout). Apply only after the
+# transaction is committed, never fail the transaction.
+state="$1"
+cat >/dev/null 2>&1
+[ "$state" = "committed" ] || exit 0
+REPO="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+PATCHDIR="$REPO/.git/ocr-patch"
+cd "$REPO" || exit 0
+if git apply --reverse --check "$PATCHDIR/ocr.patch" >/dev/null 2>&1; then
+    exit 0
+fi
+if git apply "$PATCHDIR/ocr.patch" >>"$PATCHDIR/apply.log" 2>&1; then
+    echo "$(date '+%Y-%m-%d %H:%M:%S') OCR patch reapplied (reference-transaction)" >>"$PATCHDIR/apply.log"
+else
+    echo "$(date '+%Y-%m-%d %H:%M:%S') OCR PATCH FAILED - upstream changed OCR files; fix $PATCHDIR/ocr.patch" >>"$PATCHDIR/apply.log"
+fi
+exit 0
